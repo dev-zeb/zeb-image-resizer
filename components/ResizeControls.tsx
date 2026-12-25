@@ -100,7 +100,7 @@ const ResizeControls: React.FC<ResizeControlsProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg shadow-lg p-6 space-y-6">
+    <div className="bg-white/80 backdrop-blur-sm dark:bg-gray-800/80 rounded-2xl shadow-lg p-6 space-y-6 border border-white/20">
       <h3 className="text-xl font-semibold text-gray-900 dark:text-white">
         Resize Options
       </h3>
@@ -179,6 +179,12 @@ const ResizeControls: React.FC<ResizeControlsProps> = ({
               />
               Transparent Background
             </label>
+            {options.transparentBackground && options.format === "jpeg" && (
+              <p className="mt-1 text-xs text-amber-600 dark:text-amber-400">
+                JPEG does not support transparency, so a white background will
+                be used. Choose PNG or WebP to keep it transparent.
+              </p>
+            )}
           </div>
 
           {/* Color Presets */}
@@ -258,13 +264,21 @@ const ResizeControls: React.FC<ResizeControlsProps> = ({
         </label>
 
         <div>
-          <label className="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300">
+          <label
+            htmlFor="quality"
+            className="block text-sm font-medium mb-2 text-gray-700 dark:text-gray-300"
+          >
             Quality: <span className="font-mono">{options.quality}%</span>
           </label>
           <input
+            id="quality"
             type="range"
             min="10"
             max="100"
+            disabled={options.format === "png"}
+            aria-describedby={
+              options.format === "png" ? "quality-png-note" : undefined
+            }
             value={options.quality}
             onChange={(e) =>
               onOptionsChange({
@@ -272,8 +286,16 @@ const ResizeControls: React.FC<ResizeControlsProps> = ({
                 quality: parseInt(e.target.value),
               })
             }
-            className="w-full"
+            className="w-full disabled:opacity-50 disabled:cursor-not-allowed"
           />
+          {options.format === "png" && (
+            <p
+              id="quality-png-note"
+              className="mt-1 text-xs text-gray-500 dark:text-gray-400"
+            >
+              PNG is lossless, so quality does not apply.
+            </p>
+          )}
         </div>
 
         <div>

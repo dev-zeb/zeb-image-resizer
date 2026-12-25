@@ -1,12 +1,11 @@
-export const validateImageFile = (file: File): string | null => {
-  const validTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-  const maxSize = 10 * 1024 * 1024; // 10MB
+import { MAX_FILE_SIZE, SUPPORTED_INPUT_TYPES } from "./constants";
 
-  if (!validTypes.includes(file.type)) {
+export const validateImageFile = (file: File): string | null => {
+  if (!SUPPORTED_INPUT_TYPES.includes(file.type)) {
     return "Please upload a valid image file (JPEG, PNG, WebP, GIF)";
   }
 
-  if (file.size > maxSize) {
+  if (file.size > MAX_FILE_SIZE) {
     return "Image size must be less than 10MB";
   }
 
@@ -57,15 +56,20 @@ export const formatFileSize = (bytes: number): string => {
 export const getImageDimensions = (
   file: File
 ): Promise<{ width: number; height: number }> => {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
+      URL.revokeObjectURL(url);
       resolve({
         width: Math.round(img.width),
         height: Math.round(img.height),
       });
-      URL.revokeObjectURL(img.src); // Clean up
     };
-    img.src = URL.createObjectURL(file);
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Could not read image dimensions"));
+    };
+    img.src = url;
   });
 };

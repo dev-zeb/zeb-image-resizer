@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import ImageUpload from "../components/ImageUpload";
 import ImagePreview from "../components/ImagePreview";
 import ResizeControls from "../components/ResizeControls";
@@ -8,13 +8,12 @@ import { ImageState, ResizeOptions } from "../types";
 import { getImageDimensions } from "../lib/imageUtils";
 
 export default function Home() {
-  // Update initial state to include background options
   const [resizeOptions, setResizeOptions] = useState<ResizeOptions>({
     width: 800,
     height: 600,
     maintainAspectRatio: true,
     quality: 85,
-    format: "png", // Default to PNG for transparency support
+    format: "png",
     backgroundColor: "#ffffff",
     transparentBackground: false,
   });
@@ -28,9 +27,38 @@ export default function Home() {
     error: null,
   });
 
+  // The in-flight resize request, so a newer one can cancel it.
+  const resizeRequestRef = useRef<AbortController | null>(null);
+
+  // Release blob URLs once they are replaced or the page unmounts.
+  useEffect(() => {
+    const url = imageState.originalUrl;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [imageState.originalUrl]);
+
+  useEffect(() => {
+    const url = imageState.resizedUrl;
+    return () => {
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [imageState.resizedUrl]);
+
   const handleImageSelect = useCallback(async (file: File) => {
+    let originalDimensions: { width: number; height: number };
+    try {
+      originalDimensions = await getImageDimensions(file);
+    } catch {
+      setImageState((prev) => ({
+        ...prev,
+        error: "Could not read this image. The file may be corrupted.",
+      }));
+      return;
+    }
+
+    resizeRequestRef.current?.abort();
     const originalUrl = URL.createObjectURL(file);
-    const originalDimensions = await getImageDimensions(file);
 
     setImageState({
       originalFile: file,
@@ -43,7 +71,6 @@ export default function Home() {
       originalFileName: file.name,
     });
 
-    // Set initial dimensions based on original image
     setResizeOptions((prev) => ({
       ...prev,
       width: originalDimensions.width,
@@ -53,6 +80,10 @@ export default function Home() {
 
   const handleResize = useCallback(async () => {
     if (!imageState.originalFile) return;
+
+    resizeRequestRef.current?.abort();
+    const controller = new AbortController();
+    resizeRequestRef.current = controller;
 
     setImageState((prev) => ({ ...prev, isLoading: true, error: null }));
 
@@ -72,13 +103,17 @@ export default function Home() {
       const response = await fetch("/api/resize", {
         method: "POST",
         body: formData,
+        signal: controller.signal,
       });
 
       if (!response.ok) {
-        throw new Error("Failed to resize image");
+        const body = await response.json().catch(() => null);
+        throw new Error(body?.error ?? "Failed to resize image");
       }
 
       const blob = await response.blob();
+      // A newer request took over while this one was finishing.
+      if (controller.signal.aborted) return;
       const resizedUrl = URL.createObjectURL(blob);
 
       setImageState((prev) => ({
@@ -88,16 +123,17 @@ export default function Home() {
         isLoading: false,
       }));
     } catch (error) {
-      console.error("[sufi] Error: ", error);
+      if (controller.signal.aborted) return;
+      console.error("Resize failed:", error);
       setImageState((prev) => ({
         ...prev,
-        error: "Failed to resize image",
+        error:
+          error instanceof Error ? error.message : "Failed to resize image",
         isLoading: false,
       }));
     }
   }, [imageState.originalFile, resizeOptions]);
 
-  // Auto-resize when options change (with debounce)
   React.useEffect(() => {
     if (!imageState.originalFile) return;
 
@@ -105,19 +141,33 @@ export default function Home() {
       handleResize();
     }, 500);
 
-    return () => clearTimeout(timeoutId);
+    return () => {
+      clearTimeout(timeoutId);
+      // Options changed or the page unmounted: drop the outdated request.
+      resizeRequestRef.current?.abort();
+    };
   }, [resizeOptions, imageState.originalFile, handleResize]);
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 py-8">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-gray-900 dark:to-gray-800 py-8">
       <div className="container mx-auto px-4 space-y-8">
         {/* Header */}
-        <div className="text-center">
-          <h1 className="text-4xl font-bold text-gray-900 dark:text-white mb-2">
-            Zeb Image Resizer
-          </h1>
-          <p className="text-lg text-gray-600 dark:text-gray-300">
-            Resize your images with custom dimensions and aspect ratios
+        <div className="text-center space-y-4">
+          <div className="inline-flex items-center gap-3 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm rounded-2xl px-6 py-4 shadow-lg border border-white/20">
+            <div className="text-3xl">🎨</div>
+            <div className="text-left">
+              <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                Zeb Image Resizer
+              </h1>
+              <p className="text-lg text-gray-600 dark:text-gray-300 font-medium">
+                Resize. Customize. Perfect.
+              </p>
+            </div>
+          </div>
+          <p className="text-gray-600 dark:text-gray-400 max-w-2xl mx-auto leading-relaxed">
+            Upload your images and resize them with custom dimensions,
+            background colors, and format options. Perfect for social media,
+            websites, and digital content.
           </p>
         </div>
 
@@ -128,10 +178,10 @@ export default function Home() {
         />
 
         {imageState.originalFile && (
-          <>
-            {/* Controls and Preview */}
-            <div className="grid lg:grid-cols-3 gap-8">
-              {/* Resize Controls */}
+          <div className="space-y-8">
+            {/* Main Content Grid */}
+            <div className="grid lg:grid-cols-3 gap-8 items-start">
+              {/* Resize Controls - Left Sidebar */}
               <div className="lg:col-span-1">
                 <ResizeControls
                   options={resizeOptions}
@@ -140,29 +190,37 @@ export default function Home() {
                 />
               </div>
 
-              {/* Image Preview */}
-              <div className="lg:col-span-2">
+              {/* Image Preview and Download - Right Content */}
+              <div className="lg:col-span-2 space-y-6">
+                {/* Image Preview */}
                 <ImagePreview imageState={imageState} options={resizeOptions} />
+
+                {/* Download Button - Centered below preview */}
+                <div className="flex justify-center">
+                  <DownloadButton
+                    resizedBlob={imageState.resizedBlob}
+                    format={resizeOptions.format}
+                    width={resizeOptions.width}
+                    height={resizeOptions.height}
+                    isLoading={imageState.isLoading}
+                    originalFileName={imageState.originalFileName}
+                    hasError={Boolean(imageState.error)}
+                  />
+                </div>
               </div>
             </div>
-
-            {/* Download Button */}
-            <div className="text-center">
-              <DownloadButton
-                resizedBlob={imageState.resizedBlob}
-                format={resizeOptions.format}
-                width={resizeOptions.width}
-                height={resizeOptions.height}
-                isLoading={imageState.isLoading}
-                originalFileName={imageState.originalFileName}
-              />
-            </div>
-          </>
+          </div>
         )}
 
         {imageState.error && (
-          <div className="bg-red-100 border border-red-400 text-red-700 px-4 py-3 rounded text-center">
-            {imageState.error}
+          <div className="fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-red-100 border border-red-400 text-red-700 px-6 py-4 rounded-xl shadow-lg backdrop-blur-sm max-w-md mx-auto">
+            <div className="flex items-center gap-3">
+              <div className="text-xl">⚠️</div>
+              <div>
+                <p className="font-semibold">Error</p>
+                <p>{imageState.error}</p>
+              </div>
+            </div>
           </div>
         )}
       </div>

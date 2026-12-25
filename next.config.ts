@@ -1,18 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  experimental: {
-    turbo: {
-      rules: {
-        "*.svg": {
-          loaders: ["@svgr/webpack"],
-          as: "*.js",
-        },
-      },
-    },
-  },
   images: {
-    domains: [],
+    // Previews are local blob: URLs, which the image optimizer cannot fetch.
     unoptimized: true,
   },
 };

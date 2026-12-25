@@ -8,6 +8,7 @@ interface DownloadButtonProps {
   height: number;
   isLoading: boolean;
   originalFileName?: string | null;
+  hasError?: boolean;
 }
 
 const DownloadButton: React.FC<DownloadButtonProps> = ({
@@ -17,15 +18,13 @@ const DownloadButton: React.FC<DownloadButtonProps> = ({
   height,
   isLoading,
   originalFileName,
+  hasError = false,
 }) => {
   const handleDownload = () => {
     if (!resizedBlob) return;
 
-    // Create a better filename
     let fileName = "resized-image";
-
     if (originalFileName) {
-      // Remove the original extension and add the new dimensions and format
       const nameWithoutExt = originalFileName.replace(/\.[^/.]+$/, "");
       fileName = `${nameWithoutExt}-${width}x${height}.${format}`;
     } else {
@@ -44,12 +43,15 @@ const DownloadButton: React.FC<DownloadButtonProps> = ({
 
   if (isLoading) {
     return (
-      <button
-        disabled
-        className="px-6 py-3 bg-gray-400 text-white rounded-lg font-semibold cursor-not-allowed"
-      >
-        ⏳ Processing...
-      </button>
+      <div className="bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm rounded-2xl p-6 shadow-lg border border-white/20 dark:border-gray-700 text-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent mx-auto mb-4"></div>
+        <p className="text-gray-700 dark:text-gray-300 font-medium">
+          Processing your image...
+        </p>
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+          Resizing to {width} × {height}px
+        </p>
+      </div>
     );
   }
 
@@ -57,21 +59,33 @@ const DownloadButton: React.FC<DownloadButtonProps> = ({
     return (
       <button
         disabled
-        className="px-6 py-3 bg-gray-400 text-white rounded-lg font-semibold cursor-not-allowed"
+        className="px-8 py-4 bg-gray-400 text-white rounded-2xl font-semibold cursor-not-allowed shadow-lg opacity-70 flex items-center gap-3"
       >
-        📥 Download Resized Image
+        <span className="text-xl">{hasError ? "⚠️" : "📥"}</span>
+        <span>
+          {hasError
+            ? "Resize failed. Change an option to try again"
+            : "Preparing your download..."}
+        </span>
       </button>
     );
   }
 
   return (
-    <button
-      onClick={handleDownload}
-      className="px-6 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 transition-colors flex items-center gap-2"
-    >
-      💾 Download {width}×{height}
-      <span className="text-xs opacity-90">({format.toUpperCase()})</span>
-    </button>
+    <div className="bg-gradient-to-r from-green-500 to-emerald-600 rounded-2xl p-1 shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-105">
+      <button
+        onClick={handleDownload}
+        className="px-8 py-4 bg-white/10 backdrop-blur-sm text-white rounded-xl font-semibold hover:bg-white/20 transition-all duration-300 flex items-center gap-3 w-full justify-center"
+      >
+        <span className="text-xl">💾</span>
+        <div className="text-left">
+          <div className="font-bold">Download Image</div>
+          <div className="text-sm opacity-90 font-normal">
+            {width} × {height}px • {format.toUpperCase()}
+          </div>
+        </div>
+      </button>
+    </div>
   );
 };
 

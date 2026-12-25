@@ -95,7 +95,7 @@ const ImageUpload: React.FC<ImageUploadProps> = ({
       )}
 
       <div
-        className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-8 text-center cursor-pointer hover:border-blue-400 transition-colors bg-white dark:bg-gray-800"
+        className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-2xl p-8 text-center cursor-pointer hover:border-blue-400 transition-all duration-300 bg-white/80 backdrop-blur-sm dark:bg-gray-800/80 hover:shadow-lg hover:scale-105"
         onDrop={handleDrop}
         onDragOver={handleDragOver}
         onClick={() => fileInputRef.current?.click()}
